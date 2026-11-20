@@ -1,0 +1,69 @@
+{
+  "general": {
+    "storeName": "NEXTO",
+    "contactEmail": "support@nexto.com",
+    "supportPhone": "+91 98765 43210",
+    "currency": "INR",
+    "timezone": "Asia/Kolkata",
+    "storeAddress": "123 Fashion Street, Bandra West, Mumbai, MH 400050"
+  },
+  "shipping": {
+    "zones": [
+      {
+        "id": "zone-1",
+        "name": "Domestic (Standard)",
+        "countries": "India",
+        "flatRate": 9900,
+        "freeShippingThreshold": true,
+        "freeShippingAmount": 99900
+      },
+      {
+        "id": "zone-2",
+        "name": "International",
+        "countries": "United States, United Kingdom, Canada, Australia",
+        "flatRate": 250000,
+        "freeShippingThreshold": false,
+        "freeShippingAmount": 0
+      }
+    ]
+  },
+  "taxes": {
+    "taxExempt": false,
+    "rules": [
+      {
+        "id": "rule-1",
+        "name": "Standard GST",
+        "rate": 18,
+        "region": "All India",
+        "inclusive": true
+      },
+      {
+        "id": "rule-2",
+        "name": "Reduced Apparel GST",
+        "rate": 12,
+        "region": "All India",
+        "inclusive": true
+      }
+    ]
+  },
+  "payments": {
+    "razorpay": {
+      "enabled": true,
+      "keyId": "",
+      "keySecret": ""
+    },
+    "cod": {
+      "enabled": true
+    },
+    "stripe": {
+      "enabled": false,
+      "publishableKey": "",
+      "secretKey": ""
+    }
+  },
+  "notifications": {
+    "orderConfirmation": true,
+    "shippingUpdate": true,
+    "lowStockAlert": true
+  }
+}

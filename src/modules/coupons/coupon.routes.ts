@@ -1,0 +1,15 @@
+import { Router } from "express";
+import { asyncHandler } from "../../common/asyncHandler.js";
+import { authenticate } from "../../middleware/authenticate.js";
+import { authorize } from "../../middleware/authorize.js";
+import { validate } from "../../middleware/validate.js";
+import { createCouponSchema, updateCouponSchema, validateCouponSchema } from "./coupon.validation.js";
+import { createCouponController, deleteCouponController, listCouponsController, updateCouponController, validateCouponController } from "./coupon.controller.js";
+const router = Router();
+router.post("/validate", authenticate, validate({ body: validateCouponSchema }), asyncHandler(validateCouponController));
+router.use(authenticate, authorize("admin"));
+router.post("/", validate({ body: createCouponSchema }), asyncHandler(createCouponController));
+router.get("/", asyncHandler(listCouponsController));
+router.patch("/:couponId", validate({ body: updateCouponSchema }), asyncHandler(updateCouponController));
+router.delete("/:couponId", asyncHandler(deleteCouponController));
+export default router;

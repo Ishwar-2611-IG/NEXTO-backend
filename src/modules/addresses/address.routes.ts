@@ -1,0 +1,14 @@
+import { Router } from "express";
+import { asyncHandler } from "../../common/asyncHandler.js";
+import { authenticate } from "../../middleware/authenticate.js";
+import { validate } from "../../middleware/validate.js";
+import { createAddressSchema, updateAddressSchema } from "./address.validation.js";
+import { createAddressController, deleteAddressController, listAddressesController, setDefaultAddressController, updateAddressController } from "./address.controller.js";
+const router = Router();
+router.use(authenticate);
+router.get("/", asyncHandler(listAddressesController));
+router.post("/", validate({ body: createAddressSchema }), asyncHandler(createAddressController));
+router.patch("/:addressId", validate({ body: updateAddressSchema }), asyncHandler(updateAddressController));
+router.patch("/:addressId/default", asyncHandler(setDefaultAddressController));
+router.delete("/:addressId", asyncHandler(deleteAddressController));
+export default router;
