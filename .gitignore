@@ -48,3 +48,10 @@ dump/
 *.pfx
 # Archived development notes (kept on disk, not part of deliverable)
 docs/archive/
+
+# Historical local review reports
+INTEGRATION_REQUIRED.md
+docs/CRITICAL_REPAIR_NOTES.md
+docs/IMPLEMENTATION_STATUS.md
+docs/INDUSTRY_FEATURE_IMPLEMENTATION.md
+docs/RELEASE_VALIDATION_2026-10-25.md

@@ -5,11 +5,11 @@ Node.js 20+, Express 5, TypeScript, MongoDB/Mongoose, Razorpay, Cloudinary and S
 ## Quick start (no Docker)
 
 1. Create a MongoDB Atlas cluster and database user. Allow your current IP address in Atlas Network Access.
-2. From the repository root, copy `backend/.env.example` to `backend/.env`.
-3. Set `MONGODB_URI` in `backend/.env` to the Atlas Node.js connection string, with database name `nexto`. Atlas supports the replica-set transactions used by checkout.
-4. Install dependencies with `npm run install:all` from the repository root, or `npm ci` from this backend folder.
+2. Copy `.env.example` to `.env` in this backend repository.
+3. Set `MONGODB_URI` in `.env` to the Atlas Node.js connection string, with database name `nexto`. Atlas supports the replica-set transactions used by checkout.
+4. Install dependencies with `npm ci`.
 5. Start the API with `npm run dev` from this folder.
-6. In another terminal, from the repository root, optionally run migrations, index sync and the demo seed after connecting to the intended non-production database.
+6. In another terminal, from this repository, optionally run migrations, index sync and the demo seed after connecting to the intended non-production database.
 
 ```powershell
 npm run migrate
@@ -38,7 +38,7 @@ The database integration suite needs a disposable MongoDB replica-set database n
 
 ## Frontend integration note
 
-Checkout requires a unique `Idempotency-Key` header. For production cross-site refresh/logout requests, send credentialed requests with an allowlisted `Origin` and `X-Nexto-CSRF: 1`. See `docs/IMPLEMENTATION_STATUS.md` and `docs/CRITICAL_REPAIR_NOTES.md` for remaining gaps. This is a development release candidate, not a certified production system.
+Checkout requires a unique `Idempotency-Key` header. For production cross-site refresh/logout requests, send credentialed requests with an allowlisted `Origin` and `X-Nexto-CSRF: 1`. See the `docs/runbooks/` directory for operational procedures. Production readiness still requires hosted integration, backup/restore and load testing. This is a development release candidate, not a certified production system.
 
 
 ## Social sign-in configuration
