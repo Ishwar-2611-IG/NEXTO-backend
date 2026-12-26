@@ -8,7 +8,7 @@ const reviewSchema = new Schema(
     rating: { type: Number, required: true, min: 1, max: 5, validate: Number.isInteger },
     title: { type: String, trim: true, maxlength: 120, default: "" },
     comment: { type: String, trim: true, minlength: 5, maxlength: 3000, required: true },
-    isApproved: { type: Boolean, default: true, index: true },
+    isApproved: { type: Boolean, default: false, index: true },
     isFlagged: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false },

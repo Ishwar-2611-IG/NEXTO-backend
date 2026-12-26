@@ -1,3 +1,4 @@
+import { getCheckoutPolicy } from "../admin/adminSettings.service.js";
 
 import type { Request, Response } from "express";
 import { AppError } from "../../common/AppError.js";
@@ -170,4 +171,9 @@ export async function updateOrderTrackingController(
     message: "Order tracking updated successfully",
     data: { order },
   });
+}
+
+export async function getCheckoutPaymentMethodsController(_req: Request, res: Response) {
+  const { paymentMethods } = await getCheckoutPolicy();
+  res.status(200).json({ success: true, data: { paymentMethods } });
 }

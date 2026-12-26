@@ -14,11 +14,16 @@ import { Payment } from "../payments/payment.model.js";
 import { Refund } from "../refunds/refund.model.js";
 import { RefreshSession } from "../users/refreshSession.model.js";
 import { AuditLog } from "../audit/auditLog.model.js";
+import { Review } from "../reviews/review.model.js";
 import { PaymentIssue } from "../paymentIssues/paymentIssue.model.js";
 import { InventoryLedger } from "../inventory/inventoryLedger.model.js";
 import { JobLease } from "../../jobs/jobLease.model.js";
 import { User } from "../users/user.model.js";
-import { createOrder, updateOrderStatus } from "./order.service.js";
+import { updateAdminCustomerRole, updateAdminCustomerStatus } from "../admin/adminCustomers.service.js";
+import { getProductBySlug, updateProduct } from "../products/product.service.js";
+import { addCartItem } from "../cart/cart.service.js";
+import { createReview, listProductReviews, moderateReview } from "../reviews/review.service.js";
+import { createOrder, expireUnpaidRazorpayOrders, updateOrderStatus } from "./order.service.js";
 import { STANDARD_SHIPPING_FEE_PAISE } from "./shipping.js";
 import { processRazorpayWebhook } from "../payments/payment.service.js";
 
@@ -60,6 +65,7 @@ describe("transactional checkout integration", () => {
           RefreshSession.syncIndexes(),
           AuditLog.syncIndexes(),
           PaymentIssue.syncIndexes(),
+          Review.syncIndexes(),
           InventoryLedger.syncIndexes(),
           JobLease.syncIndexes(),
           Address.syncIndexes(),
@@ -135,6 +141,33 @@ describe("transactional checkout integration", () => {
           paymentMethod: "cod" as const,
           couponCode: coupon.code,
         };
+        // Existing cart lines must still respect a later publishing schedule.
+        await Product.updateOne({ _id: couponProduct._id }, { $set: { availableFrom: new Date(Date.now() + 86_400_000) } });
+        await assert.rejects(addCartItem(buyerOne.id, { productId: couponProduct.id, sku: "COUPON-1", quantity: 1 }),
+          { code: "PRODUCT_NOT_FOUND" });
+        await assert.rejects(createOrder(couponUser.id, checkoutInput), { code: "PRODUCT_UNAVAILABLE" });
+        assert.equal((await Product.findById(couponProduct._id))?.variants[0]?.stock, 3);
+        await Product.updateOne({ _id: couponProduct._id }, { $unset: { availableFrom: 1 } });
+
+        const [firstAdmin, secondAdmin] = await User.create([
+          { name: "First Test Admin", email: "first-admin@example.test", role: "admin" },
+          { name: "Second Test Admin", email: "second-admin@example.test", role: "admin" },
+        ]);
+        const context = (actorId: string) => ({ actorId, requestId: "integration", ipAddress: "" });
+        const concurrent = await Promise.allSettled([
+          updateAdminCustomerStatus(secondAdmin!.id, { isActive: false }, context(firstAdmin!.id)),
+          updateAdminCustomerRole(firstAdmin!.id, { role: "support" }, context(secondAdmin!.id)),
+        ]);
+        assert.equal(concurrent.filter((result) => result.status === "fulfilled").length, 1);
+        assert.equal(await User.countDocuments({ role: "admin", isActive: true }), 1);
+
+        const updated = await updateProduct(couponProduct.id, {
+          slug: "coupon-test-product-renamed",
+          variants: [{ sku: "COUPON-1", size: "M", color: "Blue", stock: 999, images: [] }],
+        });
+        assert.equal(updated.variants[0]?.stock, 3);
+        assert.equal((await getProductBySlug("coupon-test-product")).slug, updated.slug);
+
         const checkoutKey = "integration-checkout-key-0001";
         const discountedOrder = await createOrder(couponUser.id, checkoutInput, checkoutKey);
         const retriedOrder = await createOrder(couponUser.id, checkoutInput, checkoutKey);
@@ -290,6 +323,29 @@ describe("transactional checkout integration", () => {
         const deliveredCod = await updateOrderStatus(String(codOrder._id), { status: "delivered" });
         assert.equal(deliveredCod?.paymentStatus, "paid");
         assert.equal(deliveredCod?.codCollectionStatus, "collected");
+
+        const review = await createReview(buyerOne.id, {
+          productId: raceProduct.id, orderId: codOrder.id,
+          rating: 4, title: "QA review", comment: "The test order was delivered.",
+        });
+        assert.equal((await listProductReviews(raceProduct.id)).pagination.total, 0);
+        await moderateReview(review.id, "approve");
+        assert.equal((await listProductReviews(raceProduct.id)).pagination.total, 1);
+        assert.equal((await Product.findById(raceProduct.id))?.averageRating, 4);
+
+        const expiryProduct = await Product.create({
+          name: "Expiry Test Product", slug: "expiry-test-product", description: "Test order expiration",
+          price: 2000, category: "Test", variants: [{ sku: "EXP-1", size: "M", color: "Black", stock: 2 }],
+        });
+        await Cart.findOneAndUpdate({ userId: buyerTwo._id }, {
+          $set: { items: [{ productId: expiryProduct._id, sku: "EXP-1", quantity: 1 }] },
+        }, { upsert: true });
+        const unpaid = await createOrder(buyerTwo.id, { shippingAddress, paymentMethod: "razorpay" });
+        await Order.updateOne({ _id: unpaid._id }, { $set: { paymentExpiresAt: new Date(Date.now() - 1000) } });
+        assert.equal(await expireUnpaidRazorpayOrders(), 1);
+        assert.equal((await Order.findById(unpaid._id))?.orderStatus, "cancelled");
+        assert.equal((await Product.findById(expiryProduct._id))?.variants[0]?.stock, 2);
+        assert.equal(await expireUnpaidRazorpayOrders(), 0);
       } finally {
         await mongoose.connection.dropDatabase();
         await mongoose.disconnect();

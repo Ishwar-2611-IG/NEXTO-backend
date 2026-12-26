@@ -92,6 +92,7 @@ const productSchema = new Schema(
     metaTitle: { type: String, trim: true, maxlength: 70, default: "" },
     metaDescription: { type: String, trim: true, maxlength: 320, default: "" },
     ogImage: { type: String, trim: true, maxlength: 2000, default: "" },
+    slugHistory: { type: [String], default: [] },
     tags: { type: [String], default: [], validate: (tags: string[]) => tags.length <= 30 },
     material: { type: String, trim: true, maxlength: 200, default: "" },
     fitType: { type: String, enum: ["Slim", "Regular", "Relaxed", "Oversized"], default: "Regular" },
@@ -181,6 +182,7 @@ categoryId: {
 );
 
 productSchema.index({ slug: 1 }, { unique: true });
+productSchema.index({ slugHistory: 1 }, { unique: true, partialFilterExpression: { "slugHistory.0": { $exists: true } } });
 productSchema.index({ isActive: 1, createdAt: -1 });
 productSchema.index({ isActive: 1, featured: 1, createdAt: -1 });
 productSchema.index({ isActive: 1, newArrival: 1, availableFrom: 1 });

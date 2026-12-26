@@ -5,6 +5,7 @@ import {
   loginRateLimiter,
   registerRateLimiter,
   authRateLimiter,
+  logoutRateLimiter,
   passwordResetRateLimiter,
   loginEmailRateLimiter,
 } from "../../middleware/rateLimiter.js";
@@ -63,7 +64,7 @@ router.post(
 
 // Rotate the httpOnly refresh cookie and issue a new short-lived access token.
 router.post("/refresh", authRateLimiter, refreshController);
-router.post("/logout", authRateLimiter, logoutController);
+router.post("/logout", logoutRateLimiter, logoutController);
 router.post("/logout-all", authenticate, authRateLimiter, logoutAllController);
 
 router.post("/forgot-password", passwordResetRateLimiter, validate({ body: forgotPasswordSchema }), forgotPasswordController);

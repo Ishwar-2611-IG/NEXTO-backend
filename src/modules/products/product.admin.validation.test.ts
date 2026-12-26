@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createProductSchema } from "./product.validation.js";
+import { createProductSchema, updateProductSchema } from "./product.validation.js";
 
 const validProduct = {
   name: "Everyday Tee",
@@ -55,4 +55,24 @@ test("product schema rejects duplicate SKUs, long SEO fields, and inconsistent p
     ...validProduct,
     variants: [validProduct.variants[0], validProduct.variants[0]],
   }).success, false);
+});
+
+test("product PATCH preserves omitted fields and accepts explicit overrides", () => {
+  assert.deepEqual(updateProductSchema.parse({ name: "Renamed" }), { name: "Renamed" });
+  assert.deepEqual(updateProductSchema.parse({ featured: false, tags: [], images: [] }), { featured: false, tags: [], images: [] });
+  assert.equal(updateProductSchema.safeParse({}).success, false);
+  assert.equal(updateProductSchema.safeParse({ $set: { price: 10 } }).success, false);
+  assert.equal(updateProductSchema.safeParse({ status: "draft", isActive: true }).success, false);
+});
+
+test("product creation still supplies the expected defaults", () => {
+  const parsed = createProductSchema.parse({
+    name: "Basic Tee", slug: "basic-tee", description: "A tee", price: 10000,
+    category: "T-Shirts", variants: [{ sku: "BASIC-M", size: "M", color: "Black", stock: 2 }],
+  });
+  assert.equal(parsed.audience, "unisex");
+  assert.equal(parsed.featured, false);
+  assert.deepEqual(parsed.tags, []);
+  assert.deepEqual(parsed.images, []);
+  assert.deepEqual(parsed.careInstructions, []);
 });

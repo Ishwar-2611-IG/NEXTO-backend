@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { AppError } from "../../common/AppError.js";
 import { Product } from "../products/product.model.js";
+import { storefrontAvailability } from "../products/product.service.js";
 import { WishlistItem } from "./wishlist.model.js";
 
 function assertId(value: string, label: string) {
@@ -22,7 +23,7 @@ export async function addToWishlist(userId: string, productId: string) {
 
   const product = await Product.findOne({
     _id: productId,
-    isActive: true,
+    ...storefrontAvailability(),
   }).select("_id").lean().exec();
 
   if (!product) throw AppError.notFound("Active product not found");

@@ -1,14 +1,15 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { RequestTrace } from "./requestTrace.js";
 
 /** Minimal structured JSON logger with async request correlation. Never pass secrets or raw bodies. */
 type Level = "info" | "warn" | "error";
-const requestContext = new AsyncLocalStorage<{ requestId: string }>();
-export function runWithRequestId<T>(requestId: string, callback: () => T): T {
-  return requestContext.run({ requestId }, callback);
+const requestContext = new AsyncLocalStorage<Partial<RequestTrace> & { requestId: string }>();
+export function runWithRequestId<T>(requestId: string, callback: () => T, trace?: RequestTrace): T {
+  return requestContext.run({ ...trace, requestId }, callback);
 }
 function write(level: Level, message: string, fields: Record<string, unknown> = {}) {
   const context = requestContext.getStore();
-  const record = { timestamp: new Date().toISOString(), level, message, ...(context ? { requestId: context.requestId } : {}), ...fields };
+  const record = { timestamp: new Date().toISOString(), level, message, ...context, ...fields };
   const line = JSON.stringify(record);
   if (level === "error") console.error(line);
   else if (level === "warn") console.warn(line);

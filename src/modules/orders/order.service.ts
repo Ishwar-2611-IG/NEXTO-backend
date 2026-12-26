@@ -5,15 +5,17 @@ import { logger } from "../../common/logger.js";
 import { User } from "../users/user.model.js";
 import { Cart } from "../cart/cart.model.js";
 import { Product } from "../products/product.model.js";
-import { getEffectivePrice } from "../products/product.service.js";
+import { getEffectivePrice, storefrontAvailability } from "../products/product.service.js";
 import { Order, type OrderStatus } from "./order.model.js";
-import { razorpay } from "../../config/razorpay.js";
+import { fetchProviderOrderPayments } from "../../config/razorpay.js";
 import { Payment } from "../payments/payment.model.js";
 import {
   releaseCouponRedemption,
   reserveCouponRedemption,
 } from "../coupons/coupon.service.js";
-import { calculateShippingFee } from "./shipping.js";
+import { getCheckoutPolicy } from "../admin/adminSettings.service.js";
+import { calculateCheckoutShippingFee } from "./shipping.js";
+import { assertOrderFulfillmentAllowed } from "./orderStatus.js";
 import type { CreateOrderInput } from "./order.validation.js";
 
 import type {
@@ -50,6 +52,11 @@ export async function createOrder(
       return prior;
     }
   }
+  const policy = await getCheckoutPolicy();
+  if (!policy.paymentMethods[input.paymentMethod]) {
+    throw AppError.badRequest("This payment method is currently unavailable", "PAYMENT_METHOD_DISABLED");
+  }
+
   const session = await Order.startSession();
   let createdOrderId: Types.ObjectId | undefined;
 
@@ -65,11 +72,12 @@ export async function createOrder(
 
       const orderItems = [];
       let subtotal = 0;
+      const availability = storefrontAvailability();
 
       for (const cartItem of cart.items) {
         const product = await Product.findOne({
           _id: cartItem.productId,
-          isActive: true,
+          ...availability,
         }).session(session);
 
         if (!product) {
@@ -104,7 +112,7 @@ export async function createOrder(
         const stockUpdate = await Product.updateOne(
           {
             _id: product._id,
-            isActive: true,
+            ...availability,
             variants: {
               $elemMatch: {
                 sku: variant.sku,
@@ -147,7 +155,7 @@ export async function createOrder(
         });
       }
 
-      const shippingFee = calculateShippingFee(subtotal);
+      const shippingFee = calculateCheckoutShippingFee(subtotal, input.shippingAddress.country, policy.zones);
       const couponRedemption = input.couponCode
         ? await reserveCouponRedemption(
             userId,
@@ -474,7 +482,8 @@ export async function updateOrderStatus(
       }
 
 
-order.orderStatus = nextStatus;
+      // Evaluate current payment state inside the same transaction as the status update.
+      assertOrderFulfillmentAllowed(order.paymentMethod, order.paymentStatus, nextStatus);
 
       if (nextStatus === "cancelled") {
         if (order.paymentStatus === "paid") {
@@ -619,7 +628,7 @@ export async function expireUnpaidRazorpayOrders(): Promise<number> {
 
         // Query Razorpay directly. If the provider is unavailable, do not
         // release inventory based on uncertain payment information.
-        const providerResult = await razorpay.orders.fetchPayments(
+        const providerResult = await fetchProviderOrderPayments(
           payment.providerOrderId,
         );
         const providerPayments = providerResult.items ?? [];

@@ -15,3 +15,24 @@ export function calculateShippingFee(subtotalPaise: number): number {
     ? 0
     : STANDARD_SHIPPING_FEE_PAISE;
 }
+
+interface CheckoutShippingZone {
+  countries: string;
+  flatRate: number;
+  freeShippingThreshold: boolean;
+  freeShippingAmount: number;
+}
+
+export function calculateCheckoutShippingFee(
+  subtotal: number,
+  country: string,
+  zones: CheckoutShippingZone[],
+): number {
+  const destination = country.trim().toLowerCase();
+  const zone = zones.find((item) => item.countries.split(",").some(
+    (entry) => entry.trim().toLowerCase() === destination,
+  ));
+  if (!zone) return calculateShippingFee(subtotal);
+  if (subtotal <= 0 || (zone.freeShippingThreshold && subtotal >= zone.freeShippingAmount)) return 0;
+  return zone.flatRate;
+}

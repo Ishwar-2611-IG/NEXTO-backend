@@ -25,10 +25,15 @@ import {
 } from "./product-image.controller.js";
 
 
+import { productSearchRateLimiter } from "../../middleware/rateLimiter.js";
+
 const router = Router();
 
 // Public: customers can browse active products.
-router.get("/", getProductsController);
+router.get("/", (req, res, next) => {
+  if (req.query.search === undefined) return next();
+  return productSearchRateLimiter(req, res, next);
+}, getProductsController);
 
 // Public: retrieve a product by its slug.
 router.get("/slug/:slug", getProductBySlugController);

@@ -1,5 +1,6 @@
 import express from "express";
-import { randomUUID } from "node:crypto";
+import { createRequestTrace } from "./common/requestTrace.js";
+import { HttpMetrics } from "./common/httpMetrics.js";
 import { logger, runWithRequestId } from "./common/logger.js";
 import cors from "cors";
 import helmet from "helmet";
@@ -12,24 +13,26 @@ import apiRouter from "./routes/index.js";
 import { apiRateLimiter, webhookRateLimiter } from "./middleware/rateLimiter.js";
 
 const app = express();
-const requestMetrics = { total: 0, errors: 0, totalDurationMs: 0 };
+const requestMetrics = new HttpMetrics();
+const operationalPaths = new Set(["/api/livez", "/api/readyz", "/api/health", "/api/metrics"]);
 
 
 app.disable("x-powered-by");
 
 // Structured request logs with correlation IDs. Never log bodies, cookies, or auth headers.
 app.use((req, res, next) => {
-  const requestId = req.header("x-request-id")?.slice(0, 120) || randomUUID();
-  const startedAt = Date.now();
+  const trace = createRequestTrace(req.header("x-request-id"), req.header("traceparent"));
+  const { requestId, traceId } = trace;
+  const startedAt = performance.now();
+  const requestPath = req.path;
   res.setHeader("x-request-id", requestId);
+  res.setHeader("x-trace-id", traceId);
   res.on("finish", () => {
-    const durationMs = Date.now() - startedAt;
-    requestMetrics.total += 1;
-    requestMetrics.totalDurationMs += durationMs;
-    if (res.statusCode >= 500) requestMetrics.errors += 1;
-    logger.info("http_request", { requestId, method: req.method, path: req.path, statusCode: res.statusCode, durationMs });
+    const durationMs = Math.round((performance.now() - startedAt) * 1000) / 1000;
+    requestMetrics.observe(durationMs, res.statusCode, operationalPaths.has(requestPath));
+    logger.info("http_request", { ...trace, method: req.method, path: requestPath, statusCode: res.statusCode, durationMs });
   });
-  runWithRequestId(requestId, () => next());
+  runWithRequestId(requestId, () => next(), trace);
 });
 
 // Trust only the configured number of deployment proxies.
@@ -47,6 +50,7 @@ app.use(
       );
     },
     credentials: true,
+    exposedHeaders: ["x-request-id", "x-trace-id"],
   }),
 );
 
@@ -97,7 +101,7 @@ app.get("/api/readyz", (_req, res) => {
 app.get("/api/metrics", (req, res) => {
   const expected = env.METRICS_TOKEN;
   if (env.NODE_ENV === "production" && (!expected || req.get("authorization") !== `Bearer ${expected}`)) return res.sendStatus(404);
-  res.type("text/plain").send(`# HELP nexto_http_requests_total Total completed HTTP requests\n# TYPE nexto_http_requests_total counter\nnexto_http_requests_total ${requestMetrics.total}\n# HELP nexto_http_5xx_total Total HTTP 5xx responses\n# TYPE nexto_http_5xx_total counter\nnexto_http_5xx_total ${requestMetrics.errors}\n# HELP nexto_http_duration_ms_total Sum of completed request durations in milliseconds\n# TYPE nexto_http_duration_ms_total counter\nnexto_http_duration_ms_total ${requestMetrics.totalDurationMs}\n`);
+  res.type("text/plain; version=0.0.4; charset=utf-8").send(requestMetrics.render());
 });
 
 // Compatibility health endpoint retained for existing hosting probes.

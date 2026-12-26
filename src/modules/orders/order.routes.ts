@@ -13,6 +13,7 @@ import {
 
 import {
   createOrderController,
+  getCheckoutPaymentMethodsController,
   getMyOrdersController,
   getMyOrderByIdController,
   getAdminOrdersController,
@@ -54,6 +55,7 @@ router.patch(
 );
 
 // Customer routes.
+router.get("/checkout/payment-methods", requirePermission("orders.create"), asyncHandler(getCheckoutPaymentMethodsController));
 router.post(
   "/",
   validate({ body: createOrderSchema }),

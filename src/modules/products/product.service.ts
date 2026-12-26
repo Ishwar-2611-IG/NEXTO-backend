@@ -26,7 +26,6 @@ type ProductFilter = {
   isActive: boolean;
   category?: string;
   categoryId?: Types.ObjectId;
-  $text?: { $search: string };
   $and?: Record<string, unknown>[];
   newArrival?: boolean;
   price?: { $gte?: number; $lte?: number };
@@ -70,6 +69,13 @@ async function resolveProductCategory(input: CreateProductInput) {
     category: category.name,
     categoryId: new Types.ObjectId(input.categoryId),
   };
+}
+
+function isDuplicateSlug(error: unknown): boolean {
+  return typeof error === "object" && error !== null &&
+    "code" in error && error.code === 11000 &&
+    "keyPattern" in error && typeof error.keyPattern === "object" &&
+    error.keyPattern !== null && ("slug" in error.keyPattern || "slugHistory" in error.keyPattern);
 }
 
 // Convert MongoDB duplicate-key errors into a consistent API error.
@@ -129,10 +135,30 @@ export async function createProduct(input: CreateProductInput) {
         : {}),
     };
 
-    return await Product.create(productData);
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const suffix = attempt === 0 ? "" : "-" + attempt;
+      const slug = productData.slug.slice(0, 180 - suffix.length).replace(/-+$/, "") + suffix;
+      try {
+        return await Product.create({ ...productData, slug, slugHistory: [slug] });
+      } catch (error) {
+        if (!isDuplicateSlug(error)) throw error;
+      }
+    }
+    throw AppError.conflict("Could not allocate a unique slug", "PRODUCT_ALREADY_EXISTS");
   } catch (error: unknown) {
     handleDuplicateProductError(error);
   }
+}
+
+/** Match products eligible for public display and purchase, including older records without a date. */
+export function storefrontAvailability(now = new Date()) {
+  return {
+    isActive: true,
+    $or: [
+      { availableFrom: null },
+      { availableFrom: { $lte: now } },
+    ],
+  };
 }
 
 /**
@@ -156,16 +182,8 @@ export async function getProducts(options: ProductListOptions = {}) {
     );
   }
 
-  const filter: ProductFilter = {
-    isActive: true,
-    $and: [{
-      $or: [
-        { availableFrom: { $exists: false } },
-        { availableFrom: null },
-        { availableFrom: { $lte: new Date() } },
-      ],
-    }],
-  };
+  const { isActive, $or } = storefrontAvailability();
+  const filter: ProductFilter = { isActive, $and: [{ $or }] };
 
   // Category filter (string slug fallback when no categoryId is given).
   if (options.category?.trim()) {
@@ -173,11 +191,20 @@ export async function getProducts(options: ProductListOptions = {}) {
   }
   if (options.newArrival !== undefined) filter.newArrival = options.newArrival;
 
-  // ─── Full-text search via MongoDB text index (replaces slow regex $or) ──────
-  // Uses the weighted index: name(10) > category(5) > description(1).
-  // The $text operator is index-backed and case/diacritic-insensitive.
-  if (options.search?.trim()) {
-    filter.$text = { $search: options.search.trim() };
+  const search = options.search?.trim();
+  if (search) {
+    const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(escapedSearch, "i");
+    filter.$and = [
+      ...(filter.$and ?? []),
+      { $or: [
+        { name: pattern },
+        { category: pattern },
+        { tags: pattern },
+        { "variants.sku": pattern },
+        { description: pattern },
+      ] },
+    ];
   }
 
   // ─── Price range filter ───────────────────────────────────────────────────
@@ -204,10 +231,7 @@ export async function getProducts(options: ProductListOptions = {}) {
     price_desc: { price: -1, _id: -1 },
     name_asc:   { name: 1, _id: 1 },
   };
-  // When doing a text search, default sort by text score relevance.
-  const sortStage = filter.$text
-    ? { score: { $meta: "textScore" as const }, ...sortMap[options.sortBy ?? "newest"] }
-    : sortMap[options.sortBy ?? "newest"];
+  const sortStage = sortMap[options.sortBy ?? "newest"];
 
   const skip = (page - 1) * limit;
 
@@ -282,13 +306,8 @@ export async function getProductBySlug(slug: string) {
   }
 
   const product = await Product.findOne({
-    slug: normalizedSlug,
-    isActive: true,
-    $or: [
-      { availableFrom: { $exists: false } },
-      { availableFrom: null },
-      { availableFrom: { $lte: new Date() } },
-    ],
+    ...storefrontAvailability(),
+    $and: [{ $or: [{ slug: normalizedSlug }, { slugHistory: normalizedSlug }] }],
   }).exec();
 
   if (!product) {
@@ -442,6 +461,10 @@ if (
       );
     }
 
+    const slugChanged = input.slug !== undefined && input.slug !== existingProduct.slug;
+    if (!slugChanged) delete setData.slug;
+    const slugHistory = slugChanged ? [existingProduct.slug, input.slug] : undefined;
+    const updateFilter = { _id: productId, ...(slugChanged ? { slug: existingProduct.slug } : {}) };
     let updatedProduct;
     if (variantsForAtomicUpdate) {
       // Pipeline evaluates existing stock atomically at write time. Product
@@ -455,12 +478,18 @@ if (
           in: { $mergeObjects: ["$$incoming", { stock: { $ifNull: ["$$existing.stock", 0] } }] },
         } },
       } } } });
+      if (slugHistory) stages.push({ $set: { slugHistory: { $setUnion: [{ $ifNull: ["$slugHistory", []] }, { $literal: slugHistory }] } } });
       if (unsetCategoryId) stages.push({ $unset: "categoryId" });
-      updatedProduct = await Product.findOneAndUpdate({ _id: productId }, stages as never, { new: true }).exec();
+      updatedProduct = await Product.findOneAndUpdate(updateFilter, stages, { new: true, updatePipeline: true }).exec();
     } else {
       const updateQuery: Record<string, unknown> = { $set: setData };
       if (unsetCategoryId) updateQuery.$unset = { categoryId: 1 };
-      updatedProduct = await Product.findByIdAndUpdate(productId, updateQuery, { new: true, runValidators: true }).exec();
+      if (slugHistory) updateQuery.$addToSet = { slugHistory: { $each: slugHistory } };
+      updatedProduct = await Product.findOneAndUpdate(updateFilter, updateQuery, { new: true, runValidators: true }).exec();
+    }
+
+    if (!updatedProduct && slugChanged && await Product.exists({ _id: productId })) {
+      throw AppError.conflict("The product slug changed. Reload and try again.", "PRODUCT_SLUG_CHANGED");
     }
 
     if (!updatedProduct) {

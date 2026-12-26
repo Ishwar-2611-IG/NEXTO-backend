@@ -2,6 +2,7 @@
 import { Types } from "mongoose";
 import { AppError } from "../../common/AppError.js";
 import { Product } from "../products/product.model.js";
+import { storefrontAvailability } from "../products/product.service.js";
 import { Cart } from "./cart.model.js";
 import type {
   AddCartItemInput,
@@ -34,7 +35,7 @@ async function getPopulatedCart(userId: string) {
 async function getAvailableVariant(productId: string, sku: string) {
   const product = await Product.findOne({
     _id: productId,
-    isActive: true,
+    ...storefrontAvailability(),
   }).exec();
 
   if (!product) {

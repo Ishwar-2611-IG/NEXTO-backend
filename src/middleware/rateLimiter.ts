@@ -102,6 +102,14 @@ export const authRateLimiter = createLimiter({
   skipSuccessfulRequests: true,
 });
 
+/** Logout must remain available even after failed refresh/social attempts. */
+export const logoutRateLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 30,
+  message: "Too many logout requests. Please wait before trying again.",
+  code: "LOGOUT_RATE_LIMITED",
+});
+
 /** Password reset requests are counted even when the response is generic/successful. */
 export const passwordResetRateLimiter = createLimiter({
   windowMs: 60 * 60 * 1000,
@@ -129,4 +137,11 @@ export const loginEmailRateLimiter = rateLimit({
   skip: (_req) => env.NODE_ENV === "test",
   keyGenerator: (req) => createHash("sha256").update(String(req.body?.email ?? "").trim().toLowerCase()).digest("hex"),
   handler: (_req, _res, next) => next(new AppError(429, "Too many login attempts. Please wait before trying again.", "LOGIN_EMAIL_RATE_LIMITED")),
+});
+
+export const productSearchRateLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 60,
+  message: "Too many searches. Please try again later.",
+  code: "SEARCH_RATE_LIMITED",
 });

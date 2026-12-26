@@ -1,6 +1,9 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { logger } from "../common/logger.js";
 import { z } from "zod";
+
+// Unit and integration tests receive isolated configuration from their runner.
+if (process.env.NODE_ENV !== "test") dotenv.config();
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),

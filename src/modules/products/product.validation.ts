@@ -88,16 +88,16 @@ const productObjectSchema = z
       ),
 
     description: z.string().trim().min(1).max(5000),
-    metaTitle: z.string().trim().max(60).optional().default(""),
-    metaDescription: z.string().trim().max(160).optional().default(""),
+    metaTitle: z.string().trim().max(60).optional(),
+    metaDescription: z.string().trim().max(160).optional(),
     ogImage: z.string().trim().max(2000).pipe(z.url()).optional().or(z.literal("")),
-    tags: z.array(z.string().trim().min(1).max(50)).max(30).optional().default([]),
-    material: z.string().trim().max(200).optional().default(""),
-    fitType: z.enum(["Slim", "Regular", "Relaxed", "Oversized"]).optional().default("Regular"),
+    tags: z.array(z.string().trim().min(1).max(50)).max(30).optional(),
+    material: z.string().trim().max(200).optional(),
+    fitType: z.enum(["Slim", "Regular", "Relaxed", "Oversized"]).optional(),
     careInstructions: z.array(z.object({
       icon: z.enum(["wash", "iron", "dry", "bleach", "warning"]),
       text: z.string().trim().min(1).max(200),
-    }).strict()).max(20).optional().default([]),
+    }).strict()).max(20).optional(),
 
     // Prices are stored in paise: 79900 = ₹799.
     price: z
@@ -117,7 +117,7 @@ const productObjectSchema = z
       .optional(),
 
     category: z.string().trim().min(1).max(80),
-    audience: z.enum(["men", "women", "unisex", "accessories"]).optional().default("unisex"),
+    audience: z.enum(["men", "women", "unisex", "accessories"]).optional(),
 
     categoryId: z
       .string()
@@ -127,14 +127,14 @@ const productObjectSchema = z
       )
       .optional(),
 
-    images: z.array(productImageSchema).max(10).default([]),
+    images: z.array(productImageSchema).max(10).optional(),
 
     variants: z.array(productVariantSchema).min(1).max(100),
 
     isActive: z.boolean().optional(),
     status: z.enum(["draft", "active"]).optional(),
-    featured: z.boolean().optional().default(false),
-    newArrival: z.boolean().optional().default(false),
+    featured: z.boolean().optional(),
+    newArrival: z.boolean().optional(),
     availableFrom: z.coerce.date().optional(),
   })
   .strict();
@@ -143,6 +143,20 @@ const productObjectSchema = z
 // Main product creation validation.
 // Creation requires all mandatory product fields.
 export const createProductSchema = productObjectSchema
+  // Zod v4 fills defaults even when a schema becomes partial. Apply defaults only
+  // during creation so a PATCH never overwrites omitted fields.
+  .extend({
+    metaTitle: productObjectSchema.shape.metaTitle.default(""),
+    metaDescription: productObjectSchema.shape.metaDescription.default(""),
+    tags: productObjectSchema.shape.tags.default([]),
+    material: productObjectSchema.shape.material.default(""),
+    fitType: productObjectSchema.shape.fitType.default("Regular"),
+    careInstructions: productObjectSchema.shape.careInstructions.default([]),
+    audience: productObjectSchema.shape.audience.default("unisex"),
+    images: productObjectSchema.shape.images.default([]),
+    featured: productObjectSchema.shape.featured.default(false),
+    newArrival: productObjectSchema.shape.newArrival.default(false),
+  })
   .refine(
     (product) =>
       product.compareAtPrice === undefined ||
@@ -182,6 +196,10 @@ export const createProductSchema = productObjectSchema
 export const updateProductSchema = productObjectSchema
   .partial()
   .strict()
+  .refine(
+    (product) => product.status === undefined || product.isActive === undefined || product.status === (product.isActive ? "active" : "draft"),
+    { message: "Status must agree with the active toggle", path: ["status"] },
+  )
   .refine(
     (product) =>
       product.compareAtPrice === undefined ||

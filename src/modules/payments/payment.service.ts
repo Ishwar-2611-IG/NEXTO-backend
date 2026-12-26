@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 
 import { AppError } from "../../common/AppError.js";
 import { env } from "../../config/env.js";
-import { razorpay } from "../../config/razorpay.js";
+import { razorpay, fetchProviderPayment } from "../../config/razorpay.js";
 import { Order, type OrderData } from "../orders/order.model.js";
 import { Payment, type PaymentData } from "./payment.model.js";
 import { Refund } from "../refunds/refund.model.js";
@@ -270,7 +270,7 @@ export async function verifyRazorpayPayment(
   }
 
   // Client data alone is not trusted; check the payment directly with Razorpay.
-  const providerPayment = await razorpay.payments.fetch(razorpayPaymentId);
+  const providerPayment = await fetchProviderPayment(razorpayPaymentId);
 
   if (
     providerPayment.order_id !== payment.providerOrderId ||

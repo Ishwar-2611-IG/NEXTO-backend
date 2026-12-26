@@ -60,6 +60,8 @@ const userSchema = new Schema(
       default: 0,
     },
 
+    adminMutationVersion: { type: Number, default: 0, select: false },
+
     adminNotes: {
       type: [{
         text: { type: String, required: true, trim: true, maxlength: 2000 },
@@ -75,7 +77,7 @@ const userSchema = new Schema(
     toJSON: {
       // select:false does not protect a freshly created document, so strip secrets here
       transform: (_doc, ret) => {
-        const { passwordHash, tokenVersion, adminNotes, ...safe } = ret;
+        const { passwordHash, tokenVersion, adminMutationVersion, adminNotes, ...safe } = ret;
         return safe;
       },
     },
@@ -95,6 +97,7 @@ export interface IUser {
   isActive: boolean;
   mustChangePassword: boolean;
   tokenVersion: number;
+  adminMutationVersion: number;
   adminNotes: Array<{
     text: string;
     actorUserId: Types.ObjectId;

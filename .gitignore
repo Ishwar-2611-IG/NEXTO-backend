@@ -23,3 +23,28 @@ yarn-error.log*
 .vscode/
 .idea/
 .DS_Store
+
+# Generated caches and test artifacts
+.cache/
+.temp/
+.tmp/
+tmp/
+test-results/
+playwright-report/
+.nyc_output/
+*.tsbuildinfo
+.eslintcache
+.vercel/
+# Local database dumps and private key material
+backups/
+dump/
+*.bson
+*.archive
+*.archive.gz
+*.dump
+*.pem
+*.key
+*.p12
+*.pfx
+# Archived development notes (kept on disk, not part of deliverable)
+docs/archive/

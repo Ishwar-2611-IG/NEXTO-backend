@@ -17,7 +17,7 @@ import {
 export const BCRYPT_ROUNDS = 12;
 
 const ACCESS_TOKEN_EXPIRY = `${env.JWT_ACCESS_EXPIRES_MINUTES}m` as const;
-const DUMMY_PASSWORD_HASH_PROMISE = bcrypt.hash("not-a-real-password", BCRYPT_ROUNDS);
+const DUMMY_PASSWORD_HASH_PROMISE = bcrypt.hash(randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const hashRefreshToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -147,11 +147,14 @@ export async function loginUser(input: LoginInput) {
   const user = await User.findOne({ email }).select("+passwordHash");
   const dummyHash = await DUMMY_PASSWORD_HASH_PROMISE;
 
-  const normalizedHash =
-    typeof user?.passwordHash === "string" ? user.passwordHash : dummyHash;
+  // A dummy comparison evens out timing, but must never authenticate a
+  // social-only account or account whose password hash is missing.
+  const passwordHash = user?.passwordHash;
+  const hasPasswordHash = typeof passwordHash === "string" && passwordHash.length > 0;
+  const normalizedHash = hasPasswordHash ? passwordHash : dummyHash;
   const passwordMatches = await bcrypt.compare(password, normalizedHash);
 
-  if (!user || !user.isActive || !passwordMatches) {
+  if (!user || !user.isActive || !hasPasswordHash || !passwordMatches) {
     throw AppError.unauthorized(
       "Invalid email or password",
       "INVALID_CREDENTIALS",
