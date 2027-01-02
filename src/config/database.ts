@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { env } from "./env.js";
+import { ensureAdditiveIndex } from "./additiveIndexes.js";
 import { logger } from "../common/logger.js";
 
 // Ignore unknown fields in query filters instead of passing them to MongoDB
@@ -31,7 +32,20 @@ export async function connectDatabase(): Promise<void> {
 
 export async function createDatabaseIndexes(): Promise<void> {
   const models = mongoose.modelNames().map((name) => mongoose.model(name));
-  await Promise.all(models.map((model) => model.createIndexes()));
+    await Promise.all(models.map(async (model) => {
+    // These two schemas historically used different names for equivalent
+    // migration indexes. Every declared index remains required, no drops.
+    if (model.modelName === "AuthIdentity" || model.modelName === "JobLease") {
+      for (const [keys, options] of model.schema.indexes()) {
+        await ensureAdditiveIndex(model.collection, keys as Record<string, 1 | -1>, {
+          ...(options.name ? { name: options.name } : {}),
+          ...(options.unique ? { unique: true } : {}),
+        });
+      }
+    } else {
+      await model.createIndexes();
+    }
+  }));
 }
 
 // Used by server.ts on SIGINT/SIGTERM for a clean shutdown

@@ -6,6 +6,7 @@ import { logger } from "../../common/logger.js";
 import { asyncHandler } from "../../common/asyncHandler.js";
 import {
   getCurrentUser,
+  updateCurrentProfile,
   loginUser,
   registerUser,
   rotateRefreshToken,
@@ -18,6 +19,7 @@ import {
 } from "./user.service.js";
 import { acceptStaffInvitation, requestPasswordReset, resetUserPassword } from "./accountRecovery.service.js";
 import { authenticateSocial } from "./socialAuth.service.js";
+import { authenticateGoogle, googleOrigin, issueGoogleChallenge } from "./googleAuth.service.js";
 import { allowedOrigins, env, isProd } from "../../config/env.js";
 import { recordAuditEvent } from "../audit/auditLog.service.js";
 
@@ -88,6 +90,13 @@ export const meController = asyncHandler(
 );
 
 
+export const updateProfileController = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const userId = req.auth?.userId;
+  if (!userId) throw AppError.unauthorized();
+  const user = await updateCurrentProfile(userId, req.body);
+  res.status(200).json({ success: true, message: "Profile updated", data: { user } });
+});
+
 export const refreshController = asyncHandler(async (req: Request, res: Response): Promise<void> => {
   assertRefreshCsrf(req);
   const result = await rotateRefreshToken(req.cookies?.nexto_refresh, req.get("user-agent") ?? "");
@@ -117,13 +126,22 @@ export const socialProvidersController = asyncHandler(async (_req: Request, res:
     success: true,
     data: {
       google: Boolean(env.GOOGLE_CLIENT_ID),
-      apple: env.APPLE_AUTH_ENABLED && Boolean(env.APPLE_CLIENT_ID),
+      apple: false,
     },
   });
 });
 
+export const googleChallengeController = asyncHandler(async (req: Request, res: Response): Promise<void> => {
+  const origin = googleOrigin(req.get("origin"), req.get("x-nexto-csrf"), allowedOrigins);
+  const result = await issueGoogleChallenge(origin);
+  res.set("Cache-Control", "no-store");
+  res.status(200).json({ success: true, data: result });
+});
+
 export const googleAuthController = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const result = await authenticateSocial("google", req.body.idToken);
+  const origin = googleOrigin(req.get("origin"), req.get("x-nexto-csrf"), allowedOrigins);
+  const result = await authenticateGoogle(req.body.idToken, origin);
+  res.set("Cache-Control", "no-store");
   setRefreshCookie(res, result.refreshToken);
   const { refreshToken: _refreshToken, ...publicResult } = result;
   res.status(200).json({ success: true, message: "Google sign-in successful", data: publicResult });

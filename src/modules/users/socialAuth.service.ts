@@ -1,5 +1,4 @@
 import jwt, { type JwtPayload } from "jsonwebtoken";
-import { OAuth2Client } from "google-auth-library";
 import { createPublicKey } from "node:crypto";
 import { logger } from "../../common/logger.js";
 import { AppError } from "../../common/AppError.js";
@@ -8,7 +7,7 @@ import { User } from "./user.model.js";
 import { AuthIdentity } from "./authIdentity.model.js";
 import { createAccessToken, createRefreshSession, toPublicUser } from "./user.service.js";
 
-type Provider = "google" | "apple";
+type Provider = "apple";
 type ProviderClaims = JwtPayload & {
   sub: string;
   email?: string;
@@ -96,22 +95,14 @@ export async function authenticateSocial(
   identityToken: string,
   profileName?: string,
 ) {
-  const audience = provider === "google" ? env.GOOGLE_CLIENT_ID : env.APPLE_CLIENT_ID;
-  if (!audience || (provider === "apple" && !env.APPLE_AUTH_ENABLED)) {
-    throw AppError.notFound(`${provider === "google" ? "Google" : "Apple"} sign-in is not enabled`, "SOCIAL_LOGIN_DISABLED");
+  const audience = env.APPLE_CLIENT_ID;
+  if (!audience || !env.APPLE_AUTH_ENABLED) {
+    throw AppError.notFound("Apple sign-in is not enabled", "SOCIAL_LOGIN_DISABLED");
   }
 
   let claims: ProviderClaims;
   try {
-    if (provider === "google") {
-      // Google's maintained official client verifies signature, issuer, expiry and audience.
-      const ticket = await new OAuth2Client(audience).verifyIdToken({ idToken: identityToken, audience });
-      const payload = ticket.getPayload();
-      if (!payload || !payload.sub) throw AppError.unauthorized("Google identity token is invalid", "SOCIAL_TOKEN_INVALID");
-      claims = payload as ProviderClaims;
-    } else {
-      claims = await verifyProviderToken(provider, identityToken, audience);
-    }
+    claims = await verifyProviderToken(provider, identityToken, audience);
   } catch (error) {
     logger.warn("social_auth_token_rejected", { provider, reason: error instanceof Error ? error.name : "unknown" });
     throw error;

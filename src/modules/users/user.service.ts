@@ -12,6 +12,8 @@ import {
   registerSchema,
   type LoginInput,
   type RegisterInput,
+  updateProfileSchema,
+  type UpdateProfileInput,
 } from "./user.validation.js";
 
 export const BCRYPT_ROUNDS = 12;
@@ -185,6 +187,18 @@ export async function changeUserPassword(userId: string, currentPassword: string
   await RefreshSession.updateMany({ userId: user._id, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } }).exec();
   const refreshToken = (await createRefreshSession(user._id.toString())).token;
   return { user: toPublicUser(user), accessToken: createAccessToken(user), tokenType: "Bearer" as const, expiresIn: ACCESS_TOKEN_EXPIRY, refreshToken };
+}
+
+export async function updateCurrentProfile(userId: string, input: UpdateProfileInput) {
+  const parsed = updateProfileSchema.safeParse(input);
+  if (!parsed.success) throw AppError.badRequest("Invalid profile details", "VALIDATION_ERROR");
+  const user = await User.findOneAndUpdate(
+    { _id: userId, isActive: true, mustChangePassword: { $ne: true } },
+    { $set: { name: parsed.data.name } },
+    { new: true, runValidators: true },
+  ).exec();
+  if (!user) throw AppError.unauthorized("User account is unavailable", "ACCOUNT_UNAVAILABLE");
+  return toPublicUser(user);
 }
 
 export async function getCurrentUser(userId: string) {

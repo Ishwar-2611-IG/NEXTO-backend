@@ -49,6 +49,12 @@ export const loginSchema = z.strictObject({
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 
+// Customers may update display name only. Email and roles are account identity/security fields.
+export const updateProfileSchema = z.strictObject({
+  name: z.string().trim().min(2, "Enter at least two characters").max(80, "Name cannot exceed 80 characters"),
+});
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
 
 export const googleAuthSchema = z.strictObject({
   idToken: z.string().min(20).max(10000),

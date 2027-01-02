@@ -14,13 +14,14 @@ import { validate } from "../../middleware/validate.js";
 import {
   loginController,
   meController,
+  updateProfileController,
   registerController,
   refreshController,
   logoutController,
   logoutAllController,
   socialProvidersController,
   googleAuthController,
-  appleAuthController,
+  googleChallengeController,
   changePasswordController,
   forgotPasswordController,
   resetPasswordController,
@@ -29,9 +30,9 @@ import {
 
 import {
   loginSchema,
+  updateProfileSchema,
   registerSchema,
   googleAuthSchema,
-  appleAuthSchema,
   changePasswordSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
@@ -42,8 +43,9 @@ const router = Router();
 
 // Provider discovery is public; social token exchanges are rate-limited and strictly validated.
 router.get("/providers", socialProvidersController);
+router.post("/google/challenge", authRateLimiter, googleChallengeController);
 router.post("/google", authRateLimiter, validate({ body: googleAuthSchema }), googleAuthController);
-router.post("/apple", authRateLimiter, validate({ body: appleAuthSchema }), appleAuthController);
+// Apple sign-in intentionally left unavailable; this release enables Google only.
 
 // Register a new user.
 router.post(
@@ -76,5 +78,6 @@ router.post("/change-password", authenticate, authRateLimiter, validate({ body: 
 
 // Get the currently authenticated user's profile.
 router.get("/me", authenticate, meController);
+router.patch("/me", authenticate, authRateLimiter, validate({ body: updateProfileSchema }), updateProfileController);
 
 export default router;
